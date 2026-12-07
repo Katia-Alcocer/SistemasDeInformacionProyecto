@@ -58,8 +58,8 @@ export default function Actividades(){
   }
 
   return <><section><h1>Actividades de aula</h1>
-    <label>Grupo<select value={group} disabled={busy} onChange={e=>setGroup(e.target.value)}><option value="">Seleccionar</option>{groups.map(g=><option key={g.id_grupo} value={g.id_grupo}>{g.codigo} · {g.nombre}</option>)}</select></label>
-    <label>Filtrar por fecha<input type="date" value={date} disabled={busy} onChange={e=>setDate(e.target.value)}/></label>
+    <label>Grupo<select name="grupo_consulta" value={group} disabled={busy} onChange={e=>setGroup(e.target.value)}><option value="">Seleccionar</option>{groups.map(g=><option key={g.id_grupo} value={g.id_grupo}>{g.codigo} · {g.nombre}</option>)}</select></label>
+    <label>Filtrar por fecha<input name="fecha_consulta" type="date" value={date} disabled={busy} onChange={e=>setDate(e.target.value)}/></label>
     <p role="alert">{error}</p><p role="status">{notice}</p><button disabled={busy||!group} onClick={load}>Actualizar actividades</button>
   </section>
   {group&&<><section><h2>Registrar actividad</h2><form onSubmit={save} onChange={()=>{key.current=crypto.randomUUID();}}>

@@ -48,6 +48,14 @@ describe.skipIf(process.env.RUN_DB_TESTS!=='true')('S4: inventario de aula con M
     expect((await call(clerkSession,'get','/aulas/grupos')).status).toBe(403);
     expect((await call(teacherSession,'get',`/insumos/menor/${c.id}`)).status).toBe(403);
   });
+  test('ADMIN consulta inventario de todos los inscritos aunque no tengan asistencia hoy',async()=>{
+    const absent=await fixture({present:false});
+    const result=await call(adminSession,'get',`/aulas/grupos/${group.id_grupo}/insumos`);
+    const child=result.body.data.menores.find(m=>m.id_menor===absent.id);
+    expect(result.status).toBe(200);expect(child).toBeTruthy();expect(child.insumos.some(i=>i.id_insumo_menor===absent.item)).toBe(true);
+    const teacherResult=await call(teacherSession,'get',`/aulas/grupos/${group.id_grupo}/insumos`);
+    expect(teacherResult.body.data.menores.some(m=>m.id_menor===absent.id)).toBe(false);
+  });
   test('alias y endpoint principal comparten idempotencia y guardan delta negativo',async()=>{
     const c=await fixture(),key=randomUUID(),body=move(c,{cantidad:0.125});
     const first=await call(teacherSession,'put','/aulas/insumos/descontar',body,key);expect(first.status).toBe(201);expect(first.body.data.saldo_resultante).toBe('5.875');

@@ -66,7 +66,7 @@ export function aulasService(pool,config){return {
   monitor:async(group,user)=>transaction(pool,async db=>{
     await lockAdministration(db);const date=await operationDate(db,config),allowed=await repo.groups(db,user,date);
     if(!allowed.some(g=>String(g.id_grupo)===String(group)))throw new HttpError(403,'CLASSROOM_SCOPE','Grupo fuera de tu asignación vigente');
-    const children=await repo.children(db,group,date);
+    const children=user.rol==='ADMIN'?await repo.enrolledChildren(db,group,date):await repo.children(db,group,date);
     const results=[];for(const child of children)results.push({...child,insumos:(await inventory.stock(db,child.id_menor)).map(supplyAlert),avisos:await inventory.notices(db,child.id_menor)});
     await audit(db,user.id_usuario,'grupos',group,'CONSULTAR_INVENTARIO_AULA',{fecha:date});
     return {fecha_operativa:date,grupo:allowed.find(g=>String(g.id_grupo)===String(group)),menores:results};
