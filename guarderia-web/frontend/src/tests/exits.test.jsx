@@ -7,10 +7,10 @@ import App from '../App.jsx';
 const response=(status,data,message='Error')=>({status,ok:status<400,json:async()=>({data,message,error:status>=400?{code:'REJECTED'}:null})});
 const summary={fecha:'2026-10-21',ingreso_at:'2026-10-21 14:15:00',actividades:[],alimentacion:[],medicamentos:[],enfermeria:[]};
 const attendance={id_asistencia:80,id_menor:7,codigo:'FICTICIO',nombres:'Menor ficticio',apellido_paterno:'Prueba'};
-function setup(writer,extra={}){let delivered=false;const mock=vi.fn(async(path,options)=>{
+function setup(writer,extra={},attendances=[attendance]){let delivered=false;const mock=vi.fn(async(path,options)=>{
   if(path.endsWith('/auth/me'))return response(200,{user:{nombre:'Recepción',rol:'RECEPCION'},csrfToken:'csrf'});
   if(options?.method==='POST'){const result=await writer(options);if(result.ok)delivered=true;return result;}
-  if(path.endsWith('/recepcion/salidas'))return response(200,{fecha_operativa:'2026-10-21',ventana:{inicio:'15:00:00',fin_exclusivo:'16:00:00'},asistencias:[attendance]});
+  if(path.endsWith('/recepcion/salidas'))return response(200,{fecha_operativa:'2026-10-21',ventana:{inicio:'15:00:00',fin_exclusivo:'16:00:00'},asistencias:attendances});
   return response(200,{fecha_operativa:'2026-10-21',hora_servidor:'15:30:00',asistencia:attendance,autorizados:[{id_vinculo:4,nombre:'Persona ficticia',tipo:'PRINCIPAL',parentesco:'Familiar'}],resumen:summary,entrega:delivered?{id_entrega:22,identidad_receptor:{nombre:'Persona ficticia'},resumen_diario:summary,entregado_at:'2026-10-21 21:30:00',id_usuario:2}:null,...extra});
 });vi.stubGlobal('fetch',mock);render(<MemoryRouter initialEntries={['/salidas']}><App/></MemoryRouter>);return mock;}
 async function select(){await screen.findByRole('option',{name:'FICTICIO · Menor ficticio Prueba'});await userEvent.selectOptions(screen.getByLabelText('Asistencia para entrega'),'80');await screen.findByLabelText('Persona autorizada que recoge');}
@@ -31,7 +31,26 @@ test('selección urgente se envía además del vínculo y cotejos de identidad',
 });
 test('salida muestra las fotografías del menor y de la persona seleccionada',async()=>{
  setup(async()=>response(201,{id_entrega:22,tardia:false}),{asistencia:{...attendance,foto_disponible:true},autorizados:[{id_vinculo:4,id_persona:5,nombre:'Persona ficticia',tipo:'PRINCIPAL',parentesco:'Familiar',foto_disponible:true}]});
- await select();expect((await screen.findByAltText('Fotografía de Menor ficticio')).getAttribute('src')).toBe('/api/v1/admin/menores/7/foto');
+ await select();expect(screen.getAllByText('Persona ficticia · PRINCIPAL · Familiar')).toHaveLength(2);expect((await screen.findByAltText('Fotografía del menor Menor ficticio')).getAttribute('src')).toBe('/api/v1/admin/menores/7/foto');
  await userEvent.selectOptions(screen.getByLabelText('Persona autorizada que recoge'),'4');
  expect((await screen.findByAltText('Fotografía de Persona ficticia')).getAttribute('src')).toBe('/api/v1/personas/5/foto');
+});
+test('resume alimentación, medicamentos e incidentes con sus estados para informar a la familia',async()=>{
+ const dailySummary={...summary,actividades:[{id_actividad:1,titulo:'Lectura',descripcion:'Cuento grupal',observaciones:'Participó'}],alimentacion:[{tipo_comida:'COMIDA',racion:'NADA',observaciones:'No quiso comer',registrado_at:'2026-10-21 18:00:00'}],medicamentos:[{id_administracion:2,medicamento:'Jarabe',estado:'OMITIDA',resultado:'NO_QUISO',motivo_resultado:'No quiso tomarlo',hora:'12:00:00',dosis:'5',unidad:'ml',observaciones:'Se informó a enfermería',resuelta_at:'2026-10-21 19:00:00'}],enfermeria:[{id_atencion:3,tipo_incidente:'CAIDA',motivo:'Golpe leve',acciones:'Se aplicó hielo',observaciones:'Sin lesión visible',atendido_at:'2026-10-21 19:10:00',requiere_recoleccion:1}]};
+ setup(async()=>response(201,{}),{resumen:dailySummary});
+ await select();
+ expect(screen.getByText('Información del día para informar a la familia')).toBeTruthy();
+ expect(screen.getByText('Comida: No consumió')).toBeTruthy();
+ expect(screen.getByText(/Estado: No administrado: No quiso/)).toBeTruthy();
+ expect(screen.getByText('Motivo: No quiso tomarlo')).toBeTruthy();
+ expect(screen.getByText('CAIDA · 2026-10-21 19:10:00 UTC')).toBeTruthy();
+ expect(screen.getByText('Acciones realizadas: Se aplicó hielo')).toBeTruthy();
+ expect(screen.getByText(/se requiere contactar a la familia para recoger al menor/i)).toBeTruthy();
+});
+test('explica cuando no hay asistencias aceptadas y deshabilita el selector de salidas',async()=>{
+ setup(async()=>response(201,{}),{},[]);
+ await screen.findByText(/No hay asistencias aceptadas para la fecha operativa 2026-10-21/);
+ const selector=await screen.findByLabelText('Asistencia para entrega');
+ expect(selector.disabled).toBe(true);
+ expect(selector.querySelector('option').textContent).toBe('Sin asistencias aceptadas hoy');
 });
