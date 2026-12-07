@@ -10,6 +10,11 @@ import {HttpError} from '../../utils/http.js';
 import {ensureScheduledDoses} from '../medicamentos/medicamentos.planning.js';
 export function recepcionService(pool,config){const now=config.clock||(()=>new Date()),storage=privateStorage(config);
   return {
+    search:async(value,actor)=>transaction(pool,async db=>{
+      const query=String(value||'').trim();
+      if(!query||query.length>160)throw new HttpError(400,'INVALID_SEARCH','Indica un nombre o apellido válido');
+      return repo.search(db,query);
+    }),
     lookup:async(value,type,actor)=>transaction(pool,async db=>{
       if(!['CODIGO','ID'].includes(type)||!value||value.length>40||(type==='ID'&&!/^[1-9]\d{0,14}$/.test(value)))throw new HttpError(400,'INVALID_LOOKUP','Indica código o ID válido');
       const found=await repo.lookup(db,value,type);if(!found)throw new HttpError(404,'NOT_FOUND','Menor no encontrado');

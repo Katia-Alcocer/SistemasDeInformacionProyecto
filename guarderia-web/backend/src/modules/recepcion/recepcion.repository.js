@@ -7,6 +7,13 @@ export async function financialNotice(db,child,date){const [r]=await db.execute(
  LEFT JOIN (SELECT id_cuota,MAX(nueva_fecha) vencimiento_efectivo FROM prorrogas GROUP BY id_cuota) x ON x.id_cuota=c.id_cuota
  WHERE c.id_menor=? AND c.estado='PENDIENTE' AND c.importe>COALESCE(p.pagado,0)`,[date,date,child]);return r[0];}
 export async function lookup(db,value,type){const [r]=await db.execute(type==='ID'?'SELECT id_menor FROM menores WHERE id_menor=?':'SELECT id_menor FROM menores WHERE codigo=?',[value]);return r[0];}
+export async function search(db,value){
+  const terms=value.trim().split(/\s+/).filter(Boolean).slice(0,10);
+  const condition=terms.map(()=>`(m.nombres COLLATE utf8mb4_0900_ai_ci LIKE ? OR m.apellido_paterno COLLATE utf8mb4_0900_ai_ci LIKE ? OR COALESCE(m.apellido_materno,'') COLLATE utf8mb4_0900_ai_ci LIKE ?)` ).join(' AND ');
+  const params=terms.flatMap(term=>{const escaped=term.replace(/[\\%_]/g,'\\$&');const pattern=`%${escaped}%`;return [pattern,pattern,pattern];});
+  const [r]=await db.execute(`SELECT DISTINCT m.id_menor,m.nombres,m.apellido_paterno,m.apellido_materno,m.estatus FROM menores m WHERE ${condition} ORDER BY m.nombres,m.apellido_paterno,m.apellido_materno,m.id_menor`,params);
+  return r;
+}
 export async function duplicate(db,child,date){const [r]=await db.execute('SELECT id_asistencia FROM asistencias WHERE id_menor=? AND fecha=? FOR UPDATE',[child,date]);return r[0];}
 export async function documentsValid(db,child){const [r]=await db.execute("SELECT tipo FROM documentos_menor WHERE id_menor=? AND tipo IN ('ACTA_NACIMIENTO','CURP') AND validado=1 AND uso='EXPEDIENTE'",[child]);return ['ACTA_NACIMIENTO','CURP'].every(t=>r.some(d=>d.tipo===t));}
 export async function priorLesions(db,child){const [r]=await db.execute(`SELECT l.id_lesion,l.ubicacion,l.descripcion,l.causa_reportada,l.estado,i.realizada_at FROM lesiones l JOIN inspecciones i USING(id_inspeccion) JOIN intentos_ingreso t USING(id_intento) WHERE t.id_menor=? AND l.estado='ABIERTA' AND NOT EXISTS(SELECT 1 FROM lesiones next WHERE next.id_lesion_anterior=l.id_lesion) ORDER BY l.id_lesion`,[child]);return r;}
