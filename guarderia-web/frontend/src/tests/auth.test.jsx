@@ -47,6 +47,24 @@ test('ADMIN puede enviar un alta de usuario y ver confirmación',async()=>{
   expect(await screen.findByText('Persona ficticia')).toBeTruthy();
   expect(JSON.parse(fetchMock.mock.calls[2][1].body).rol).toBe('RECEPCION');
 });
+test('ADMIN ve el personal activo por defecto y puede cambiar al filtro de inactivos',async()=>{
+  const users=[
+    {id_usuario:1,nombre:'Empleado activo ficticio',email:'activo@example.test',rol:'RECEPCION',activo:true},
+    {id_usuario:2,nombre:'Empleado inactivo ficticio',email:'inactivo@example.test',rol:'EDUCADORA',activo:false},
+  ];
+  vi.stubGlobal('fetch',vi.fn(async path=>{
+    if(path.endsWith('/auth/me'))return response(200,{user:{nombre:'Admin ficticio',rol:'ADMIN'},csrfToken:'csrf'});
+    if(path.endsWith('/usuarios'))return response(200,users);
+    return response(200,[]);
+  }));
+  render(<MemoryRouter initialEntries={['/usuarios']}><App/></MemoryRouter>);
+  const filter=await screen.findByLabelText('Estado del personal');
+  expect(screen.getByText('Empleado activo ficticio')).toBeTruthy();
+  expect(screen.queryByText('Empleado inactivo ficticio')).toBeNull();
+  await userEvent.selectOptions(filter,'inactive');
+  expect(await screen.findByText('Empleado inactivo ficticio')).toBeTruthy();
+  expect(screen.queryByText('Empleado activo ficticio')).toBeNull();
+});
 test('ADMIN recibe una validación clara al habilitar un grupo sin responsable',async()=>{
   vi.stubGlobal('fetch',vi.fn().mockResolvedValueOnce(response(200,{user:{nombre:'Admin ficticio',rol:'ADMIN'},csrfToken:'csrf'})).mockResolvedValueOnce(response(200,[])).mockResolvedValueOnce(response(200,[])).mockResolvedValueOnce(response(200,[{id_categoria:1,codigo:'G0',nombre:'Lactantes'}])).mockResolvedValueOnce(response(422,null,'Asigna una responsable antes de habilitar el grupo')));
   render(<MemoryRouter initialEntries={['/grupos']}><App/></MemoryRouter>);

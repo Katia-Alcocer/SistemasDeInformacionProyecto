@@ -52,7 +52,7 @@ describe.skipIf(process.env.RUN_DB_TESTS!=='true')('S4: inventario de aula con M
     const absent=await fixture({present:false});
     const result=await call(adminSession,'get',`/aulas/grupos/${group.id_grupo}/insumos`);
     const child=result.body.data.menores.find(m=>m.id_menor===absent.id);
-    expect(result.status).toBe(200);expect(child).toBeTruthy();expect(child.insumos.some(i=>i.id_insumo_menor===absent.item)).toBe(true);
+    expect(result.status).toBe(200);expect(child).toBeTruthy();expect(child.id_asistencia).toBeNull();expect(child.insumos.some(i=>i.id_insumo_menor===absent.item)).toBe(true);
     const teacherResult=await call(teacherSession,'get',`/aulas/grupos/${group.id_grupo}/insumos`);
     expect(teacherResult.body.data.menores.some(m=>m.id_menor===absent.id)).toBe(false);
   });

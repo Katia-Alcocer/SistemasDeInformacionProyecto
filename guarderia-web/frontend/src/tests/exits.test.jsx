@@ -29,3 +29,9 @@ test('fallo de red conserva clave para reintento y muestra retardo pendiente',as
 test('selección urgente se envía además del vínculo y cotejos de identidad',async()=>{
  const mock=setup(async()=>response(201,{id_entrega:22,tardia:false}),{recolecciones:[{id_alerta:77,estado:'PENDIENTE'}]});await select();await fill();await userEvent.selectOptions(screen.getByLabelText('Solicitud urgente de enfermería (opcional)'),'77');await userEvent.click(screen.getByRole('button',{name:'Validar y registrar entrega'}));await screen.findByRole('heading',{name:'Entrega confirmada'});expect(JSON.parse(mock.mock.calls.find(([,o])=>o?.method==='POST')[1].body)).toMatchObject({id_alerta_recoleccion:77,id_vinculo:4,identidad_verificada:true,confirmacion:true});
 });
+test('salida muestra las fotografías del menor y de la persona seleccionada',async()=>{
+ setup(async()=>response(201,{id_entrega:22,tardia:false}),{asistencia:{...attendance,foto_disponible:true},autorizados:[{id_vinculo:4,id_persona:5,nombre:'Persona ficticia',tipo:'PRINCIPAL',parentesco:'Familiar',foto_disponible:true}]});
+ await select();expect((await screen.findByAltText('Fotografía de Menor ficticio')).getAttribute('src')).toBe('/api/v1/admin/menores/7/foto');
+ await userEvent.selectOptions(screen.getByLabelText('Persona autorizada que recoge'),'4');
+ expect((await screen.findByAltText('Fotografía de Persona ficticia')).getAttribute('src')).toBe('/api/v1/personas/5/foto');
+});

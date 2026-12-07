@@ -87,15 +87,16 @@ export function createApp(database, config = securityConfig()) {
   app.use('/api/v1/usuarios',...guard,usuariosRoutes(usuariosService(database)));
   app.use('/api/v1/grupos',...guard,gruposRoutes(groups));
   const admissionGuard=[authenticate(auth),allowRoles('ADMIN','RECEPCION'),csrf(config)];
+  const photoReadGuard=[authenticate(auth),allowRoles('ADMIN','RECEPCION')];
   app.use('/api/v1/retardos',...admissionGuard,retardosRoutes(retardosService(database,config)));
   const documents=documentosService(database,config);
   const tutors=tutoresService(database);
   app.use('/api/v1/admin/menores',documentosRoutes(documents,guard));
-  app.use('/api/v1/admin/menores',photoRoutes(documents,guard,'menor'));
+  app.use('/api/v1/admin/menores',photoRoutes(documents,guard,'menor',photoReadGuard));
   app.use('/api/v1/admin/menores',...admissionGuard,menoresRoutes(childRecords));
   app.use('/api/v1/preinscripciones',...guard,preinscripcionesRoutes(preinscripcionesService(database)));
   app.use('/api/v1/personas',identidadRoutes(documents,guard));
-  app.use('/api/v1/personas',photoRoutes(documents,guard,'persona'));
+  app.use('/api/v1/personas',photoRoutes(documents,guard,'persona',photoReadGuard));
   app.use('/api/v1/personas',...admissionGuard,personasRoutes(tutors));
   app.use('/api/v1/menores',...admissionGuard,tutoresRoutes(tutors));
   const medical=recetasService(database,config);

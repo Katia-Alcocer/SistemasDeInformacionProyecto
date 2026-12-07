@@ -37,7 +37,7 @@ describe.skipIf(process.env.RUN_DB_TESTS!=='true')('S2: admisión y archivos pri
   afterAll(async()=>{await db?.end();});
   test('preinscripción en ventana, estados y rechazo de intervalo inválido',async()=>{
     const data={nombre_contacto:'Contacto ficticio',telefono_contacto:'5550000000',fecha_probable_parto:addMonths(today,2)};
-    const r=await send('post','/api/v1/preinscripciones',data);expect(r.status).toBe(201);pre=r.body.data;
+    const r=await send('post','/api/v1/preinscripciones',data);expect(r.status,JSON.stringify(r.body)).toBe(201);pre=r.body.data;
     expect((await send('post','/api/v1/preinscripciones',{...data,fecha_probable_parto:addMonths(today,5)})).status).toBe(422);
     expect((await send('patch',`/api/v1/preinscripciones/${pre.id_preinscripcion}`,{estado:'CONFIRMADA'})).status).toBe(200);
   });
@@ -100,7 +100,19 @@ describe.skipIf(process.env.RUN_DB_TESTS!=='true')('S2: admisión y archivos pri
     expect((await send('post',`/api/v1/menores/${child.id_menor}/autorizados`,{...link(people[0]),fecha_fin:today})).status).toBe(422);
     expect((await send('post',`/api/v1/menores/${child.id_menor}/autorizados`,link(people[0]))).status).toBe(201);
   });
+  test('el máximo de recolección suma principales y auxiliares y permite revocar sin cerrar vínculo',async()=>{
+    const created=await send('post','/api/v1/admin/menores',payload('PICKUPCAP'));expect(created.status).toBe(201);const limited=created.body.data;
+    const add=(person,type)=>send('post',`/api/v1/menores/${limited.id_menor}/autorizados`,{id_persona:person.id_persona,tipo:type,parentesco:'Familiar',fecha_fin:addMonths(today,1),puede_recoger:true,restriccion_judicial:false});
+    const first=await add(people[0],'PRINCIPAL');expect(first.status).toBe(201);
+    expect((await add(people[1],'AUXILIAR')).status).toBe(201);expect((await add(people[2],'AUXILIAR')).status).toBe(201);
+    expect((await add(people[3],'PRINCIPAL')).status).toBe(422);
+    expect((await send('patch',`/api/v1/menores/${limited.id_menor}/autorizados/${first.body.data.id_vinculo}`,{puede_recoger:false})).status).toBe(200);
+    expect((await add(people[3],'PRINCIPAL')).status).toBe(201);
+    const list=await request(app).get(`/api/v1/menores/${limited.id_menor}/autorizados`).set('Cookie',cookie);expect(list.body.data.autorizados.filter(v=>v.vigente&&v.puede_recoger)).toHaveLength(3);
+  });
   test('alta de persona nueva la vincula atómicamente como responsable de recolección',async()=>{
+    const current=await request(app).get(`/api/v1/menores/${child.id_menor}/autorizados`).set('Cookie',cookie),authorized=current.body.data.autorizados.find(v=>v.vigente&&v.puede_recoger);
+    expect((await send('patch',`/api/v1/menores/${child.id_menor}/autorizados/${authorized.id_vinculo}`,{puede_recoger:false})).status).toBe(200);
     const data={nombre:'Madre ficticia integrada',telefono:'5551234567',email:null,tipo_identificacion:null,tipo:'PRINCIPAL',parentesco:'Madre',puede_recoger:true,restriccion_judicial:false,id_documento_restriccion:null,fecha_fin:null};
     const r=await send('post',`/api/v1/menores/${child.id_menor}/autorizados/persona`,data);
     expect(r.status).toBe(201);expect(r.body.data).toMatchObject({nombre:data.nombre,tipo:'PRINCIPAL',parentesco:'Madre',puede_recoger:true});
@@ -126,10 +138,15 @@ describe.skipIf(process.env.RUN_DB_TESTS!=='true')('S2: admisión y archivos pri
     const list=await request(app).get(`/api/v1/menores/${child.id_menor}/autorizados`).set('Cookie',cookie);expect(JSON.stringify(list.body)).not.toContain('codigo_hash');expect(JSON.stringify(list.body)).not.toContain(first.codigo);
   });
   test('RECEPCION lee ficha/vínculos pero no documentos ni activación',async()=>{
+    const photo=Buffer.from([255,216,255,1,2,3,4,5,6,7,255,217]);
+    for(const path of [`/api/v1/admin/menores/${child.id_menor}/foto`,`/api/v1/personas/${people[0].id_persona}/foto`]){const uploaded=await request(app).post(path).set('Cookie',cookie).set('X-CSRF-Token',csrf).set('Content-Type','image/jpeg').send(photo);expect(uploaded.status).toBe(201);}
     const user=await usuariosService(db).create(userSchema.parse({nombre:'Recepción S2',email:`s2rec-${suffix}@example.test`,password,rol:'RECEPCION'}),admin.id_usuario);
     const r=await request(app).post('/api/v1/auth/login').send({email:user.email,password});const rc=r.headers['set-cookie'][0].split(';')[0];
     expect((await request(app).get(`/api/v1/admin/menores/${child.id_menor}`).set('Cookie',rc)).status).toBe(200);
     expect((await request(app).get(`/api/v1/menores/${child.id_menor}/autorizados`).set('Cookie',rc)).status).toBe(200);
+    const childPhoto=await request(app).get(`/api/v1/admin/menores/${child.id_menor}/foto`).set('Cookie',rc);expect(childPhoto.status).toBe(200);expect(childPhoto.headers['content-disposition']).toContain('inline');expect(childPhoto.body.equals(photo)).toBe(true);
+    expect((await request(app).get(`/api/v1/personas/${people[0].id_persona}/foto`).set('Cookie',rc)).status).toBe(200);
+    expect((await request(app).post(`/api/v1/personas/${people[0].id_persona}/foto`).set('Cookie',rc).set('Content-Type','image/jpeg').send(photo)).status).toBe(403);
     expect((await request(app).get(`/api/v1/admin/menores/${child.id_menor}/documentos/${document.id_documento}`).set('Cookie',rc)).status).toBe(403);
     expect((await request(app).get(`/api/v1/admin/auditoria-dif/menor/${child.id_menor}`).set('Cookie',rc)).status).toBe(403);
     expect((await request(app).get(`/reportes/expediente/${child.id_menor}`).set('Cookie',rc)).status).toBe(403);

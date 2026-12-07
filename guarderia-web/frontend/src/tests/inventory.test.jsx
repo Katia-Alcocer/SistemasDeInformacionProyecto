@@ -8,11 +8,11 @@ import StockOperations from '../modules/insumos/StockOperations.jsx';
 const response=(status,data,message='Error')=>({status,ok:status<400,json:async()=>({data,message,error:null})});
 const item={id_insumo_menor:8,nombre:'Pañales',unidad:'unidad',cantidad_actual:'6.000',dias_estimados:3,nivel_aviso:3};
 const data={fecha_operativa:'2026-10-21',grupo:{id_grupo:4},menores:[{id_menor:7,codigo:'FICTICIO',nombres:'Menor ficticio',apellido_paterno:'Prueba',insumos:[item],avisos:[]}]};
-function setup(writer,role='EDUCADORA'){const mock=vi.fn(async(path,options)=>{
+function setup(writer,role='EDUCADORA',payload=data){const mock=vi.fn(async(path,options)=>{
   if(path.endsWith('/auth/me'))return response(200,{user:{nombre:role==='ADMIN'?'Administración':'Educadora',rol:role},csrfToken:'csrf'});
   if(path.endsWith('/aulas/grupos'))return response(200,[{id_grupo:4,codigo:'A4',nombre:'Aula de prueba'}]);
   if(options?.method==='PUT'||options?.method==='POST')return writer(path,options);
-  return response(200,data);
+  return response(200,payload);
 });vi.stubGlobal('fetch',mock);render(<MemoryRouter initialEntries={['/aula/insumos']}><App/></MemoryRouter>);return mock;}
 async function select(){await screen.findByRole('option',{name:'A4 · Aula de prueba'});await userEvent.selectOptions(screen.getByLabelText('Grupo del aula'),'4');await screen.findByRole('heading',{name:'Menor ficticio Prueba'});}
 afterEach(()=>{cleanup();vi.unstubAllGlobals();});
@@ -38,10 +38,13 @@ test('ADMIN captura ajuste como diferencia firmada y recupera reposición despu�
   await screen.findByText('Movimiento guardado. Saldo: 4.000');expect(JSON.parse(mock.mock.calls[0][1].body)).toMatchObject({tipo:'AJUSTE',cantidad:-2});expect(screen.getByLabelText('Tipo de movimiento').value).toBe('ENTRADA');
 });
 test('ADMIN selecciona el grupo y consulta el inventario de sus alumnos inscritos',async()=>{
-  const mock=setup(async()=>response(200,data),'ADMIN');
+  const adminData={...data,menores:[{...data.menores[0],id_asistencia:null}]};
+  const mock=setup(async()=>response(200,data),'ADMIN',adminData);
   await screen.findByText('Selecciona un grupo para consultar sus inventarios.');
   await userEvent.selectOptions(screen.getByLabelText('Grupo del aula'),'4');
   await screen.findByRole('heading',{name:'Menor ficticio Prueba'});
   expect(screen.getByText('Se muestran los menores activos inscritos en el grupo y sus saldos de insumos.')).toBeTruthy();
+  expect(screen.getByText('Los consumos y avisos solo se pueden registrar cuando el menor está presente hoy y aún no tiene entrega.')).toBeTruthy();
+  expect(screen.queryByRole('button',{name:'Guardar movimiento'})).toBeNull();
   expect(mock.mock.calls.some(([path])=>path==='/api/v1/aulas/grupos/4/insumos')).toBe(true);
 });

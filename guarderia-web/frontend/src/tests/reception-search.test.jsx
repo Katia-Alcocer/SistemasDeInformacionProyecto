@@ -41,3 +41,16 @@ test('ADMIN comparte el mismo buscador de recepción',async()=>{
   const input=await screen.findByPlaceholderText('Buscar por nombre o apellido...');await userEvent.type(input,'garcia');await userEvent.click(screen.getByRole('button',{name:'Buscar menor'}));
   expect(await screen.findByText('Fernanda García López')).toBeTruthy();expect(fetchMock.mock.calls.some(([url])=>String(url).includes('/recepcion/menores'))).toBe(true);
 });
+
+test('recepción muestra las fotografías privadas del menor y sus personas autorizadas',async()=>{
+  const withPhotos={...ficha,menor:{...ficha.menor,foto_disponible:true},autorizados:[{id_vinculo:4,id_persona:5,nombre:'Tutor ficticio',parentesco:'Madre',puede_recoger:true,restriccion_judicial:false,foto_disponible:true}]};
+  const fetchMock=vi.fn(async(path)=>{
+    if(path.endsWith('/auth/me'))return response(200,{user:{nombre:'Recepción',rol:'RECEPCION'},csrfToken:'csrf'});
+    if(path.includes('/recepcion/menores'))return response(200,[{id_menor:7,nombres:'María Fernanda',apellido_paterno:'López',apellido_materno:'García',estatus:'ACTIVO'}]);
+    return response(200,withPhotos);
+  });
+  vi.stubGlobal('fetch',fetchMock);render(<MemoryRouter initialEntries={['/recepcion']}><App/></MemoryRouter>);
+  await userEvent.type(await screen.findByPlaceholderText('Buscar por nombre o apellido...'),'maria');await userEvent.click(screen.getByRole('button',{name:'Buscar menor'}));await userEvent.click(await screen.findByText('María Fernanda López García'));
+  expect((await screen.findByAltText('Fotografía de María Fernanda')).getAttribute('src')).toBe('/api/v1/admin/menores/7/foto');
+  expect(screen.getByAltText('Fotografía de Tutor ficticio').getAttribute('src')).toBe('/api/v1/personas/5/foto');
+});

@@ -1091,3 +1091,6 @@ to {
 }
 
 button.nav-scrim:hover:not(:disabled){background:rgba(20,35,50,.42);box-shadow:none;transform:none}
+
+.person-photo{display:block;width:min(100%,14rem);aspect-ratio:1;object-fit:cover;border:1px solid #d5dce2;border-radius:12px;margin:10px 0}
+.photo-uploader{margin:18px 0;padding:14px;border:1px solid #d5dce2;border-radius:12px}
