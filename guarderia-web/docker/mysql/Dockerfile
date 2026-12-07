@@ -15,3 +15,4 @@ COPY database/migrations/012_anulacion_pagos.sql /docker-entrypoint-initdb.d/19h
 COPY database/migrations/013_preinscripcion_materno.sql /docker-entrypoint-initdb.d/19i-preinscripcion-materno.sql
 COPY docker/mysql/20-app-user.sh /docker-entrypoint-initdb.d/20-app-user.sh
 COPY database/migrations/014_operacion_integrada.sql /docker-entrypoint-initdb.d/21-operacion-integrada.sql
+COPY database/migrations/015_actividades_administradas.sql /docker-entrypoint-initdb.d/22-actividades-administradas.sql

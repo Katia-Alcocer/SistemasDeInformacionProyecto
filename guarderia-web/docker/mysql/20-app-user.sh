@@ -18,3 +18,4 @@ while IFS= read -r table; do
   [[ "$table" =~ ^[a-z_]+$ ]] || exit 1
   mysql --protocol=socket -uroot -e "GRANT UPDATE ON guarderia.${table} TO 'guarderia_app'@'%';"
 done < <(mysql --protocol=socket -uroot -Nse "SELECT table_name FROM information_schema.tables WHERE table_schema='guarderia' AND table_type='BASE TABLE' AND table_name NOT IN ('auditoria_eventos','ingredientes_comedor','platillos_comedor')")
+mysql --protocol=socket -uroot -e "GRANT DELETE ON guarderia.participaciones_actividad TO 'guarderia_app'@'%';"

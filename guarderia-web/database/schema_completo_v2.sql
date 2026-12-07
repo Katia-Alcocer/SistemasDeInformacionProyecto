@@ -265,6 +265,7 @@ CREATE TABLE actividades_aula (
  id_actividad BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
  id_grupo BIGINT UNSIGNED NOT NULL, fecha DATE NOT NULL,
  titulo VARCHAR(160) NOT NULL, descripcion TEXT NULL, id_educadora BIGINT UNSIGNED NOT NULL,
+ estado ENUM('DISPONIBLE','CANCELADA') NOT NULL DEFAULT 'DISPONIBLE',
  FOREIGN KEY(id_grupo) REFERENCES grupos(id_grupo), FOREIGN KEY(id_educadora) REFERENCES usuarios(id_usuario)
 ) ENGINE=InnoDB;
 CREATE TABLE participaciones_actividad (

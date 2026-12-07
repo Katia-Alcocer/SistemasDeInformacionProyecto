@@ -43,6 +43,7 @@ services:
     volumes:
       - ./backend/src:/app/src
       - ./backend/tests:/app/tests
+      - ./backend/scripts:/app/scripts:ro
       - ./backend/views:/app/views
       - private_uploads:/app/private_uploads
     ports:

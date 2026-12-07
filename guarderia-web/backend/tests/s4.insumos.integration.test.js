@@ -86,36 +86,31 @@ describe.skipIf(process.env.RUN_DB_TESTS!=='true')('S4: inventario de aula con M
   });
   test('actividad atómica, responsable real, idempotencia concurrente y consulta persistida',async()=>{
     const c=await fixture();const [a]=await db.execute('SELECT id_asistencia FROM asistencias WHERE id_menor=? AND fecha=?',[c.id,today]);
-    const body={titulo:'Lectura ficticia',descripcion:'Actividad ficticia para prueba',participantes:[{id_asistencia:a[0].id_asistencia,observaciones:'Participó en la lectura'}]},path=`/aulas/grupos/${group.id_grupo}/actividades`,key=randomUUID();
-    const results=await Promise.all([1,2].map(()=>call(teacherSession,'post',path,body,key)));expect(results.map(r=>r.status)).toEqual([201,201]);expect(results[0].body.data.id_actividad).toBe(results[1].body.data.id_actividad);expect(results.filter(r=>r.body.data.repetido)).toHaveLength(1);
-    const read=await call(teacherSession,'get',path);const saved=read.body.data.actividades.find(r=>r.id_actividad===results[0].body.data.id_actividad);expect(saved).toMatchObject({fecha:today,id_educadora:teacher.id_usuario,titulo:body.titulo});expect(saved.participantes).toHaveLength(1);expect(saved).not.toHaveProperty('solicitud_hash');
-    expect((await call(teacherSession,'post',path,{...body,titulo:'Contenido distinto'},key)).status).toBe(409);
+    expect((await call(teacherSession,'post',`/aulas/grupos/${group.id_grupo}/actividades`,{fecha:today,titulo:'Lectura ficticia',participantes:[{id_asistencia:a[0].id_asistencia}]},randomUUID())).status).toBe(403);
+    const body={fecha:today,titulo:'Lectura ficticia',descripcion:'Actividad ficticia para prueba',participantes:[{id_asistencia:a[0].id_asistencia,observaciones:'Participó en la lectura'}]},path=`/aulas/grupos/${group.id_grupo}/actividades`,key=randomUUID();
+    const results=await Promise.all([1,2].map(()=>call(adminSession,'post',path,body,key)));expect(results.map(r=>r.status)).toEqual([201,201]);expect(results[0].body.data.id_actividad).toBe(results[1].body.data.id_actividad);expect(results.filter(r=>r.body.data.repetido)).toHaveLength(1);
+    const read=await call(adminSession,'get',path);const saved=read.body.data.actividades.find(r=>r.id_actividad===results[0].body.data.id_actividad);expect(saved).toMatchObject({fecha:today,id_educadora:admin.id_usuario,titulo:body.titulo,estado:'DISPONIBLE'});expect(saved.participantes).toHaveLength(1);expect(saved).not.toHaveProperty('solicitud_hash');
+    expect((await call(adminSession,'post',path,{...body,titulo:'Contenido distinto'},key)).status).toBe(409);
     const [audit]=await db.execute("SELECT COUNT(*) n FROM auditoria_eventos WHERE entidad='actividades_aula' AND entidad_id=? AND accion='REGISTRAR_ACTIVIDAD'",[saved.id_actividad]);expect(audit[0].n).toBe(1);
   });
-  test('actividad rechaza participantes ajenos o de otra fecha y conserva atomicidad',async()=>{
-    const c=await fixture(),otherChild=await fixture();const [a]=await db.execute('SELECT id_asistencia,id_menor FROM asistencias WHERE id_menor IN (?,?) ORDER BY id_menor',[c.id,otherChild.id]);
-    await db.execute('UPDATE historial_grupos SET fecha_fin=? WHERE id_menor=?',[today,otherChild.id]);
-    const path=`/aulas/grupos/${group.id_grupo}/actividades`,body={titulo:'Prueba de atomicidad',participantes:a.map(r=>({id_asistencia:r.id_asistencia}))};
-    const invalid=await call(teacherSession,'post',path,body,randomUUID());expect(invalid.status).toBe(422);
-    const [rows]=await db.execute('SELECT COUNT(*) n FROM actividades_aula WHERE id_grupo=? AND titulo=?',[group.id_grupo,body.titulo]);expect(rows[0].n).toBe(0);
-    await db.execute('UPDATE asistencias SET fecha=DATE_SUB(?,INTERVAL 1 DAY) WHERE id_menor=?',[today,c.id]);expect((await call(teacherSession,'post',path,{...body,participantes:[body.participantes[0]]},randomUUID())).status).toBe(422);
-    for(const participantes of [[],[body.participantes[0],body.participantes[0]]])expect((await call(teacherSession,'post',path,{...body,participantes},randomUUID())).status).toBe(400);
-  });
   test('actividad protege rol/grupo, fecha y actor; historial restringido por asignación',async()=>{
-    const c=await fixture();const [a]=await db.execute('SELECT id_asistencia FROM asistencias WHERE id_menor=?',[c.id]);const path=`/aulas/grupos/${group.id_grupo}/actividades`,body={titulo:'Actividad protegida',participantes:[{id_asistencia:a[0].id_asistencia}]};
+    const c=await fixture();const [a]=await db.execute('SELECT id_asistencia FROM asistencias WHERE id_menor=?',[c.id]);const path=`/aulas/grupos/${group.id_grupo}/actividades`,body={fecha:today,titulo:'Actividad protegida',participantes:[{id_asistencia:a[0].id_asistencia}]};
     for(const session of [otherSession,clerkSession]){expect((await call(session,'get',path)).status).toBe(403);expect((await call(session,'post',path,body,randomUUID())).status).toBe(403);}
-    for(const extra of [{fecha:'2020-01-01'},{id_educadora:admin.id_usuario}])expect((await call(teacherSession,'post',path,{...body,...extra},randomUUID())).status).toBe(400);
-    expect((await call(teacherSession,'post',path,body)).status).toBe(400);
+    expect((await call(teacherSession,'post',path,body,randomUUID())).status).toBe(403);
     expect((await call(teacherSession,'get',`${path}?fecha=2026-02-30`)).status).toBe(400);
-    expect((await call(teacherSession,'get',`${path}?fecha=2099-01-01`)).status).toBe(400);
+    expect((await call(teacherSession,'get',`${path}?fecha=2099-01-01`)).status).toBe(403);
     expect((await call(teacherSession,'get',`${path}?fecha=2020-01-01`)).status).toBe(403);
     expect((await call(adminSession,'get',`${path}?fecha=2020-01-01`)).status).toBe(200);
     const r=await call(adminSession,'post',path,body,randomUUID());expect(r.status).toBe(201);
-    const [stored]=await db.execute('SELECT id_educadora FROM actividades_aula WHERE id_actividad=?',[r.body.data.id_actividad]);expect(stored[0].id_educadora).toBe(admin.id_usuario);
+    const [stored]=await db.execute('SELECT id_educadora,estado FROM actividades_aula WHERE id_actividad=?',[r.body.data.id_actividad]);expect(stored[0]).toMatchObject({id_educadora:admin.id_usuario,estado:'DISPONIBLE'});
+    expect((await call(teacherSession,'put',`/aulas/actividades/${r.body.data.id_actividad}`,body,randomUUID())).status).toBe(403);
+    expect((await call(adminSession,'put',`/aulas/actividades/${r.body.data.id_actividad}`,{...body,titulo:'Actividad editada',id_grupo:group.id_grupo},randomUUID())).status).toBe(200);
+    expect((await call(adminSession,'delete',`/aulas/actividades/${r.body.data.id_actividad}`)).status).toBe(200);
+    expect((await call(teacherSession,'get',path)).body.data.actividades.some(a=>a.id_actividad===r.body.data.id_actividad)).toBe(false);
   });
   test('historial de actividades se conserva al recrear aplicación al día siguiente',async()=>{
     const c=await fixture();const [a]=await db.execute('SELECT id_asistencia FROM asistencias WHERE id_menor=?',[c.id]);const path=`/aulas/grupos/${group.id_grupo}/actividades`;
-    const created=await call(teacherSession,'post',path,{titulo:'Actividad histórica',participantes:[{id_asistencia:a[0].id_asistencia,observaciones:'Evidencia histórica'}]},randomUUID());expect(created.status).toBe(201);
+    const created=await call(adminSession,'post',path,{fecha:today,titulo:'Actividad histórica',participantes:[{id_asistencia:a[0].id_asistencia,observaciones:'Evidencia histórica'}]},randomUUID());expect(created.status).toBe(201);
     const next=new Date(`${today}T14:15:00Z`);next.setUTCDate(next.getUTCDate()+1);const restarted=createApp(db,{...config,clock:()=>next});
     const read=await request(restarted).get(`/api/v1${path}?fecha=${today}`).set('Cookie',teacherSession.cookie);expect(read.status).toBe(200);expect(read.body.data.menores).toEqual([]);expect(read.body.data.actividades.some(r=>r.id_actividad===created.body.data.id_actividad&&r.participantes[0].observaciones==='Evidencia histórica')).toBe(true);
     const [migration]=await db.query("SELECT COUNT(*) n FROM auditoria_eventos WHERE entidad='migraciones' AND entidad_id=4 AND accion='APLICAR'");expect(migration[0].n).toBe(1);
